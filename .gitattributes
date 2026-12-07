@@ -1,0 +1,3 @@
+# Keep GitHub language stats about the app, not dev tooling.
+.claude/** linguist-vendored
+scripts/** linguist-vendored
