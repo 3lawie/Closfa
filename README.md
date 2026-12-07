@@ -2,6 +2,17 @@
 
 A full-stack social platform built with TanStack Start, deployed on Cloudflare Workers, and backed by a Neon Postgres database.
 
+**Live:** https://closfa.mly445032.workers.dev
+
+## Features
+
+- **Feeds** — "For You" and "Following" tabs with cursor pagination
+- **Posts** — text and media posts with signed ImageKit uploads, comments, and collaborator invites
+- **Profiles & social graph** — follow, block, public profile pages
+- **Search** — Workers AI (Whisper + Llama) extracts keywords and categories in a background job, queried via Postgres
+- **Auth** — Auth0 with PKCE, stateless encrypted session cookies, Turnstile bot protection
+- **Housekeeping** — daily cron purges deleted posts after a 3-day grace period; rate limiting on server functions
+
 ---
 
 ## Tech Stack
