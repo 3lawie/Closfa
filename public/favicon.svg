@@ -3,7 +3,7 @@
     Closfa mark — the two overlapping "connection / awareness" circles from
     src/components/layout/Logo.tsx, adapted for a favicon:
 
-    • Colour is hardcoded. The component fills with var(--accent), which cannot
+    • Colour is hardcoded. The component fills with the CSS accent variable, which cannot
       resolve here: a favicon is loaded as a standalone document with no
       cascade from the page. #68b986 is oklch(0.72 0.110 155), the light-theme
       accent; the media query below swaps to the dark-theme value.

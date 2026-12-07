@@ -23,6 +23,7 @@ dist-ssr
 .env
 .env.*
 !.env.example
+!.env.production
 *.local
 
 # Large media (too big for Cloudflare Workers 25 MiB asset limit)
