@@ -60,3 +60,7 @@ test_*.avif
 
 # Temporary Vite config bundles
 app.config.timestamp_*
+
+# Reference material
+to read/
+
