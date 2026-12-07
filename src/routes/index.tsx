@@ -14,14 +14,20 @@
 // ──────────────────────────────────────────────────────────────
 
 import { createFileRoute } from '@tanstack/react-router'
+import { z } from 'zod'
 import { getFeedFn } from "../server/actions/Database/services/feed.service"
-import { FeedList } from '@/components/feed/FeedList'
+import { FeedList, type FeedTab } from '@/components/feed/FeedList'
 import { Button } from '@/components/ui/Button'
 import { Link } from '@tanstack/react-router'
 import { motion } from 'framer-motion'
 import { Heart, MessageCircle, Share2, Bookmark, Keyboard } from 'lucide-react'
 
 export const Route = createFileRoute('/')({
+  // ?tab=following makes the feed tab linkable. Absent (or any unknown
+  // value, via .catch) means For You, so the default URL stays clean.
+  validateSearch: z.object({
+    tab: z.enum(['forYou', 'following']).optional().catch(undefined),
+  }),
   loader: async ({ context }) => {
     // Session comes from root-route context (decrypted once per navigation);
     // the loader only pre-fetches the first page of the public "For You" feed.
@@ -33,6 +39,15 @@ export const Route = createFileRoute('/')({
 
 function HomePage() {
   const { session, firstPage } = Route.useLoaderData()
+  const { tab } = Route.useSearch()
+  const navigate = Route.useNavigate()
+  // Keeps the root's own params (e.g. ?post= for the open modal) and does
+  // not jump the page to the top on a tab switch.
+  const setTab = (next: FeedTab) =>
+    navigate({
+      search: (prev) => ({ ...prev, tab: next === 'forYou' ? undefined : next }),
+      resetScroll: false,
+    })
 
   return (
     <div className="w-full max-w-6xl mx-auto flex flex-col md:flex-row gap-8 lg:gap-12 pb-24 px-4 md:px-0">
@@ -56,6 +71,8 @@ function HomePage() {
           <FeedList
             session={session}
             initialFeedPage={firstPage}
+            tab={tab ?? 'forYou'}
+            onTabChange={setTab}
           />
         </div>
       </motion.main>

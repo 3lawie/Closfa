@@ -104,6 +104,8 @@ import { logger } from '@/server/lib/logger'
 function getSecretKey(): Uint8Array {
   const secret = process.env.SESSION_SECRET
   if (!secret) throw new Error('SESSION_SECRET env var is not set')
+  // A short secret would be zero-padded to 32 bytes below, i.e. a weak key.
+  if (secret.length < 32) throw new Error('SESSION_SECRET must be at least 32 characters')
   // Pad/truncate to 32 bytes for AES-256 consistency
   const encoder = new TextEncoder()
   const bytes = encoder.encode(secret)

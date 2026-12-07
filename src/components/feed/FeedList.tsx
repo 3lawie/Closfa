@@ -24,7 +24,8 @@ import type { PublicSessionData } from '@/server/lib/session'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Feather, X } from 'lucide-react'
 
-type Tab = 'forYou' | 'following'
+export type FeedTab = 'forYou' | 'following'
+type Tab = FeedTab
 
 // How many posts deep before the gentle scroll-break nudge appears — once,
 // per tab, per session. Not a hard block or a timer, just a soft "you can
@@ -60,10 +61,16 @@ function ScrollBreakNudge({ onDismiss }: { onDismiss: () => void }) {
 type FeedListProps = {
   session: PublicSessionData | null
   initialFeedPage: FeedPage | null
+  // The tab lives in the URL (?tab=following), owned by the route, so it is
+  // linkable and survives refresh and back/forward.
+  tab: Tab
+  onTabChange: (tab: Tab) => void
 }
 
-export function FeedList({ session, initialFeedPage }: FeedListProps) {
-  const [activeTab, setActiveTab] = useState<Tab>('forYou')
+export function FeedList({ session, initialFeedPage, tab, onTabChange }: FeedListProps) {
+  // A signed-out visitor opening ?tab=following sees For You: Following
+  // needs a session, and its tab button is disabled for them anyway.
+  const activeTab: Tab = session ? tab : 'forYou'
 
   // ── "For You" infinite query ────────────────────────────────
   const forYouQuery = useInfiniteQuery({
@@ -112,6 +119,14 @@ export function FeedList({ session, initialFeedPage }: FeedListProps) {
   // (L/K like, C comment, S share, Shift+S save, arrows for its image
   // slider — see PostCard) act on.
   const [focusedIndex, setFocusedIndex] = useState(0)
+  // Reset keyboard focus when the tab changes from anywhere (click or
+  // browser back/forward), using the render-time "previous value" pattern
+  // instead of an effect.
+  const [prevTab, setPrevTab] = useState(activeTab)
+  if (prevTab !== activeTab) {
+    setPrevTab(activeTab)
+    setFocusedIndex(0)
+  }
   const [scrollBreakDismissed, setScrollBreakDismissed] = useState(false)
 
   useEffect(() => {
@@ -158,7 +173,7 @@ export function FeedList({ session, initialFeedPage }: FeedListProps) {
           return (
             <button
               key={tab}
-              onClick={() => { if (!disabled) { setActiveTab(tab); setFocusedIndex(0) } }}
+              onClick={() => { if (!disabled) onTabChange(tab) }}
               disabled={disabled}
               className={cn(
                 "relative flex-1 py-4 text-sm font-bold transition-all duration-[var(--motion-fast)] ease-[var(--motion-ease)]",

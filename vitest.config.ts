@@ -8,9 +8,16 @@ import tsconfigPaths from 'vite-tsconfig-paths'
 // reaches for a Node-only API fails the same way production would.
 export default defineConfig({
   plugins: [
-    tsconfigPaths(),
+    // Only resolve aliases from the app tsconfig; otherwise the plugin also
+    // crawls vendored repos under "to read/" and logs parse errors.
+    tsconfigPaths({ projects: ['./tsconfig.json'] }),
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
+      // The AI binding is remote-only, so by default the pool opens a remote
+      // proxy session that needs `wrangler login`. No unit test calls Workers
+      // AI, so keep tests fully local: they run offline and in CI without a
+      // Cloudflare token.
+      remoteBindings: false,
     }),
   ],
   test: {

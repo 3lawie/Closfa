@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm'
 import { createSession } from '@/server/lib/session'
 import { useState } from 'react'
 import { authMiddleware, rateLimiterMiddleWare } from '@/server/lib/middleware'
-import { claimNicknameValidation } from '@/verification/profile.validation'
+import { claimNicknameValidation, updateDisplayNameValidation } from '@/verification/profile.validation'
 import { ok, err, type ServerResult } from '@/server/lib/result'
 import { logger } from '@/server/lib/logger'
 import { verifyTurnstileToken } from '@/server/lib/turnstile'
@@ -62,6 +62,15 @@ export const claimNicknameFn = createServerFn({ method: 'POST' })
     }
   })
 
+// The same Zod rule the server validates with, so the inline message the
+// user sees before submitting is exactly the server's rule, not a copy.
+const nicknameRule = updateDisplayNameValidation.shape.nickname
+
+function nicknameIssue(value: string): string | null {
+  const parsed = nicknameRule.safeParse(value.trim())
+  return parsed.success ? null : (parsed.error.issues[0]?.message ?? 'Invalid nickname')
+}
+
 export const Route = createFileRoute('/onboarding')({
   beforeLoad: ({ context }) => {
     // Session already decrypted once by the root route — read from context.
@@ -81,6 +90,9 @@ export const Route = createFileRoute('/onboarding')({
 function OnboardingPage() {
   const [nickname, setNickname] = useState('')
   const [error, setError] = useState('')
+  // Field-level error, shown under the input and linked to it with
+  // aria-describedby so screen readers announce it on focus.
+  const [nicknameError, setNicknameError] = useState<string | null>(null)
   const [turnstileToken, setTurnstileToken] = useState<string | undefined>(undefined)
   const [roleKey, setRoleKey] = useState('')
   const [roleKeyMessage, setRoleKeyMessage] = useState('')
@@ -106,6 +118,10 @@ function OnboardingPage() {
     onSuccess: (res) => {
       if (res.ok) {
         router.navigate({ to: '/' })
+      } else if (res.error === 'BAD_REQUEST') {
+        // Taken, email-based or schema-rejected: all about the nickname
+        // itself, so the message belongs on the field, not the form.
+        setNicknameError(res.issues?.[0]?.message ?? res.message)
       } else {
         setError(res.message)
       }
@@ -119,6 +135,12 @@ function OnboardingPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    const issue = nicknameIssue(nickname)
+    setNicknameError(issue)
+    if (issue) {
+      document.getElementById('nickname')?.focus()
+      return
+    }
     claimMutation.mutate(nickname)
   }
 
@@ -173,11 +195,31 @@ function OnboardingPage() {
                   name="nickname"
                   type="text"
                   required
+                  autoComplete="username"
                   placeholder="e.g. janesmith"
                   value={nickname}
-                  onChange={(e) => setNickname(e.target.value)}
-                  className="w-full px-4 py-2 bg-bg border border-border text-text-h rounded-md focus:outline-none focus:ring-2 focus:ring-accent-border transition-all duration-[var(--motion-fast)] ease-[var(--motion-ease)]"
+                  aria-invalid={nicknameError ? true : undefined}
+                  aria-describedby={nicknameError ? 'nickname-hint nickname-error' : 'nickname-hint'}
+                  onChange={(e) => {
+                    setNickname(e.target.value)
+                    // Once an error is showing, re-check while typing so it
+                    // clears the moment the value becomes valid.
+                    if (nicknameError) setNicknameError(nicknameIssue(e.target.value))
+                  }}
+                  onBlur={() => { if (nickname) setNicknameError(nicknameIssue(nickname)) }}
+                  className={cn(
+                    "w-full px-4 py-2 bg-bg border border-border text-text-h rounded-md focus:outline-none focus:ring-2 focus:ring-accent-border transition-all duration-[var(--motion-fast)] ease-[var(--motion-ease)]",
+                    nicknameError && "border-danger",
+                  )}
                 />
+                <p id="nickname-hint" className="text-xs text-text-s">
+                  3–30 characters: letters, numbers and underscores.
+                </p>
+                {nicknameError && (
+                  <p id="nickname-error" role="alert" className="text-sm text-danger font-medium">
+                    {nicknameError}
+                  </p>
+                )}
               </div>
 
               {/* Bot check */}
@@ -189,7 +231,7 @@ function OnboardingPage() {
               </div>
 
               {error && (
-                <div className="text-sm text-danger font-medium">
+                <div role="alert" className="text-sm text-danger font-medium">
                   {error}
                 </div>
               )}
@@ -209,6 +251,7 @@ function OnboardingPage() {
               <div className="flex gap-2">
                 <input
                   type="text"
+                  aria-label="Role key"
                   value={roleKey}
                   onChange={(e) => setRoleKey(e.target.value)}
                   placeholder="e.g. ADM-xxxxxxxx"

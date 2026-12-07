@@ -88,14 +88,14 @@ const getDashboardStatsFn = createServerFn({ method: 'GET' })
     const userId = context.session.userId
     const { queries } = await import('@/server/queries')
 
-    // Fetch user statistics directly from the database. Same fail-soft shape
-    // as the reports fetch below — a transient stats failure shouldn't crash
-    // the whole dashboard route into the router's generic error boundary.
+    // Fetch user statistics directly from the database. A failure here
+    // propagates on purpose: the route loader turns it into `stats: null`
+    // and the page shows "—", instead of zeros that look like real counts.
     const [followers, following, posts, weeklyReflection] = await Promise.all([
-      queries.follow.getFollowers(userId).catch(() => []),
-      queries.follow.getFollowing(userId).catch(() => []),
-      queries.post.getIdsByAuthor(userId).catch(() => []),
-      queries.post.getWeeklyReflection(userId).catch(() => ({ postsShared: 0, likesGiven: 0, likesReceived: 0 })),
+      queries.follow.getFollowers(userId),
+      queries.follow.getFollowing(userId),
+      queries.post.getIdsByAuthor(userId),
+      queries.post.getWeeklyReflection(userId),
     ])
 
     return {
@@ -109,10 +109,9 @@ const getDashboardStatsFn = createServerFn({ method: 'GET' })
 export const Route = createFileRoute('/_authenticated/dashboard/')({
   loader: async () => {
     const [stats, reportsResult] = await Promise.all([
-      getDashboardStatsFn().catch(() => ({
-        followers: 0, following: 0, posts: 0,
-        weeklyReflection: { postsShared: 0, likesGiven: 0, likesReceived: 0 },
-      })),
+      // Fail-soft: a stats outage must not crash the dashboard into the
+      // router's error boundary, but it must not pose as real zeros either.
+      getDashboardStatsFn().catch(() => null),
       getPendingReportsFn().catch(
         () => ({ ok: false as const, error: 'INTERNAL_ERROR' as const, message: 'Failed to load reports' }),
       ),
@@ -166,9 +165,9 @@ function DashboardOverviewPage() {
   })
 
   const statCards = [
-    { label: 'Total Posts', value: stats.posts, icon: PenSquare },
-    { label: 'Followers', value: stats.followers, icon: Users },
-    { label: 'Following', value: stats.following, icon: Eye }
+    { label: 'Total Posts', value: stats?.posts ?? '—', icon: PenSquare },
+    { label: 'Followers', value: stats?.followers ?? '—', icon: Users },
+    { label: 'Following', value: stats?.following ?? '—', icon: Eye }
   ]
 
   return (
@@ -212,18 +211,20 @@ function DashboardOverviewPage() {
             <Sparkles className="w-5 h-5 text-brand" />
             <h2 className="text-lg font-bold text-text">This week</h2>
           </div>
-          <p className="text-text-s text-sm mb-5">A quick look back, not a leaderboard.</p>
+          <p className="text-text-s text-sm mb-5">
+            {stats ? 'A quick look back, not a leaderboard.' : 'Stats are unavailable right now. Refresh to try again.'}
+          </p>
           <div className="grid grid-cols-3 gap-4 text-center">
             <div>
-              <p className="text-2xl font-black text-text">{stats.weeklyReflection.postsShared}</p>
+              <p className="text-2xl font-black text-text">{stats?.weeklyReflection.postsShared ?? '—'}</p>
               <p className="text-xs text-text-s mt-1">Posts shared</p>
             </div>
             <div>
-              <p className="text-2xl font-black text-text">{stats.weeklyReflection.likesGiven}</p>
+              <p className="text-2xl font-black text-text">{stats?.weeklyReflection.likesGiven ?? '—'}</p>
               <p className="text-xs text-text-s mt-1">Likes given</p>
             </div>
             <div>
-              <p className="text-2xl font-black text-text">{stats.weeklyReflection.likesReceived}</p>
+              <p className="text-2xl font-black text-text">{stats?.weeklyReflection.likesReceived ?? '—'}</p>
               <p className="text-xs text-text-s mt-1">Likes received</p>
             </div>
           </div>

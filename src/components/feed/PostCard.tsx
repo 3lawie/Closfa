@@ -262,6 +262,9 @@ const AudioSlide = forwardRef<MediaSlideHandle, { src: string; isActive: boolean
   const [seeking, setSeeking] = useState(false)
   const [seekValue, setSeekValue] = useState(0)
   const prefersReducedMotion = useReducedMotion()
+  // Read once at mount by the canvas effect below (transferControlToOffscreen
+  // is one-shot), so keep it in a ref instead of an effect dependency.
+  const reducedMotionAtMount = useRef(prefersReducedMotion)
   // Read by the wave-driving effect below without making `playing` a effect
   // dependency — the effect attaches this canvas to the wave Worker exactly
   // once (transferControlToOffscreen can only ever be called once per
@@ -350,7 +353,10 @@ const AudioSlide = forwardRef<MediaSlideHandle, { src: string; isActive: boolean
       if (!a) return
       seekTo(Math.min(Math.max(a.currentTime + deltaSeconds, 0), duration || a.duration || 0))
     },
-  }), [duration])
+    // No deps array: the handle is rebuilt each render so the parent's
+    // keyboard shortcuts always call the current togglePlay/seekTo closures
+    // (a stale [duration]-only list was flagged by exhaustive-deps).
+  }))
 
   // Attaches this canvas to the shared audioWave Worker exactly once on
   // mount — deliberately an empty deps array, not [playing]: canvas.
@@ -369,7 +375,7 @@ const AudioSlide = forwardRef<MediaSlideHandle, { src: string; isActive: boolean
     // Reduced motion is captured once here, at mount — same one-shot
     // constraint as above. A visitor toggling their OS motion setting
     // mid-session on this exact slide is an acceptable edge case to miss.
-    if (prefersReducedMotion) {
+    if (reducedMotionAtMount.current) {
       const ctx2d = canvas.getContext('2d')
       if (!ctx2d) return
       const dpr = window.devicePixelRatio || 1
