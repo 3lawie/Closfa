@@ -2,6 +2,7 @@ import { Ratelimit } from '@upstash/ratelimit'
 import { getRequest } from '@tanstack/react-start/server'
 import type { SessionData } from './session'
 import { redis } from '../db/redis/index'
+import { logger } from './logger'
 
 // Named limiter tiers. 'default' guards server functions; 'auth' is the
 // stricter IP-keyed tier for /api/auth/* route handlers, which run before
@@ -28,6 +29,8 @@ function getRateLimiter(name: LimiterName): Ratelimit {
       limiter: LIMITER_CONFIG[name](),
       analytics: true,
       prefix: `@upstash/ratelimit:${name}`,
+      // Give up quickly on a slow Redis; Upstash allows the request on timeout.
+      timeout: 1500,
     })
     _limiters.set(name, limiter)
   }
@@ -53,7 +56,16 @@ export async function checkRateLimit(
   const identifier = identifierFor(session, request ?? null)
 
   const limiter = getRateLimiter(opts?.limiter ?? 'default')
-  const result = await limiter.limit(identifier)
+  let result: Awaited<ReturnType<Ratelimit['limit']>>
+  try {
+    result = await limiter.limit(identifier)
+  } catch (error) {
+    // Fail open: an unreachable/deleted Redis must not take the whole site
+    // down (every server fn and the login route run through here). Losing
+    // rate limiting briefly is the lesser outage; the log makes it visible.
+    logger.error('rate limiter unavailable, allowing request', undefined, error instanceof Error ? error : undefined)
+    return null
+  }
 
   if (!result.success) {
     throw new Error('Rate limit exceeded. Please try again later.')
