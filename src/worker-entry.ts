@@ -32,12 +32,24 @@ function escapeNul(): TransformStream<Uint8Array, Uint8Array> {
   })
 }
 
+// Link-preview bots (LinkedIn in particular) can reject a streamed, chunked
+// response with no Content-Length. For them, buffer the whole page and send
+// it with an explicit length; real browsers keep the streamed response.
+const PREVIEW_BOT = /bot|crawler|spider|facebookexternalhit|linkedin|slack|whatsapp|telegram|discord|embedly|preview/i
+
 const fetch: typeof startFetch = async (...args) => {
   const res = await startFetch(...args)
   if (!res.body || !res.headers.get("content-type")?.startsWith("text/html")) return res
   const headers = new Headers(res.headers)
   headers.delete("content-length")
-  return new Response(res.body.pipeThrough(escapeNul()), { status: res.status, statusText: res.statusText, headers })
+  const body = res.body.pipeThrough(escapeNul())
+  const ua = args[0].headers.get("user-agent") ?? ""
+  if (!PREVIEW_BOT.test(ua)) {
+    return new Response(body, { status: res.status, statusText: res.statusText, headers })
+  }
+  const buf = await new Response(body).arrayBuffer()
+  headers.set("content-length", String(buf.byteLength))
+  return new Response(buf, { status: res.status, statusText: res.statusText, headers })
 }
 
 async function scheduled(_event: ScheduledEvent, _env: unknown, ctx: ExecutionContext): Promise<void> {
