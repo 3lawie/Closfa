@@ -8,7 +8,37 @@ import { createStartHandler, defaultStreamHandler } from '@tanstack/react-start/
 import { purgeExpiredRemovedPosts } from './server/lib/purgePost'
 import { logger } from './server/lib/logger'
 
-const fetch = createStartHandler(defaultStreamHandler)
+const startFetch = createStartHandler(defaultStreamHandler)
+
+// TanStack Router joins internal match IDs with a raw NUL character, and the
+// SSR hydration script writes them into the HTML unescaped. Browsers ignore it,
+// but link-preview scrapers (LinkedIn) treat a page containing NUL bytes as
+// binary and refuse it. NUL only ever appears inside those JS string literals,
+// and in UTF-8 byte 0x00 is never part of a multi-byte character, so swapping
+// each one for the escape sequence \u0000 is byte-safe across chunk
+// boundaries and leaves the decoded string identical.
+const NUL_ESCAPE = new TextEncoder().encode(String.raw`\u0000`)
+function escapeNul(): TransformStream<Uint8Array, Uint8Array> {
+  return new TransformStream({
+    transform(chunk, controller) {
+      if (!chunk.includes(0)) return controller.enqueue(chunk)
+      const out: number[] = []
+      for (const b of chunk) {
+        if (b === 0) out.push(...NUL_ESCAPE)
+        else out.push(b)
+      }
+      controller.enqueue(new Uint8Array(out))
+    },
+  })
+}
+
+const fetch: typeof startFetch = async (...args) => {
+  const res = await startFetch(...args)
+  if (!res.body || !res.headers.get("content-type")?.startsWith("text/html")) return res
+  const headers = new Headers(res.headers)
+  headers.delete("content-length")
+  return new Response(res.body.pipeThrough(escapeNul()), { status: res.status, statusText: res.statusText, headers })
+}
 
 async function scheduled(_event: ScheduledEvent, _env: unknown, ctx: ExecutionContext): Promise<void> {
   ctx.waitUntil(
