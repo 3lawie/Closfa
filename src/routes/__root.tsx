@@ -138,7 +138,15 @@ function RootLayout() {
               <div className="min-h-screen bg-bg flex flex-col">
                 <header className="h-16 flex items-center justify-between px-6 sticky top-0 z-40 bg-surface-translucent backdrop-blur-xl border-b border-border">
                   <Logo />
-                  <ThemeToggle iconOnly />
+                  <div className="flex items-center gap-3">
+                    <ThemeToggle iconOnly />
+                    <a
+                      href="/api/auth/login"
+                      className="px-4 py-2 inline-flex items-center rounded-md bg-accent text-white text-sm font-bold hover:bg-accent-hover shadow-sm transition-colors"
+                    >
+                      Log In
+                    </a>
+                  </div>
                 </header>
                 <AnimatePresence mode="wait">
                   <motion.div
